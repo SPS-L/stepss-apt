@@ -55,14 +55,15 @@ Two more consequences worth knowing:
 stops at its first step and says so. Create the key on a machine you trust, not in CI:
 
 ```sh
-# A dedicated key. Do not reuse a personal or commit-signing one.
-gpg --quick-generate-key "SPS-L Packaging <stepss@sps-lab.org>" rsa4096 sign 5y
-export KEYID=$(gpg --list-secret-keys --with-colons "stepss@sps-lab.org" \
-                 | awk -F: '/^fpr:/ {print $10; exit}')
+# A dedicated key. Do not reuse a personal or commit-signing one. Created
+# without a passphrase in one step, because an unattended job has to sign with
+# it: the key's protection is that it lives only in a repository secret.
+gpg --batch --pinentry-mode loopback --passphrase '' \
+    --quick-generate-key "SPS-L Packaging <stepss@sps-lab.org>" rsa4096 sign 5y
 
-# No passphrase, so an unattended job can sign. The key's protection is that it
-# lives only in a repository secret.
-gpg --edit-key "$KEYID"     # passwd, old passphrase, empty new one, save
+KEYID=$(gpg --list-secret-keys --with-colons "stepss@sps-lab.org" \
+          | awk -F: '/^fpr:/ {print $10; exit}')
+echo "$KEYID"   # check this is the new key and not one you already had
 
 gpg --armor --export "$KEYID" > sps-l-archive-keyring.asc            # commit this
 gpg --armor --export-secret-keys "$KEYID" | base64 -w0 > secret.b64  # the secret
@@ -72,6 +73,13 @@ Then `gh secret set APT_GPG_PRIVATE_KEY --repo SPS-L/stepss-apt < secret.b64`, c
 `sps-l-archive-keyring.asc`, and **back `secret.b64` up offline** before deleting it. Note
 the expiry date somewhere that will be read in four and a half years; the workflow starts
 warning a year out, but only if it is still running by then.
+
+Committing the `.asc` triggers a publish run on its own, so the archive comes up as soon as
+both halves are in place. That run still needs a release carrying an installable `.deb`:
+its container step installs the package for real, so a release predating the packaging
+fixes in `stepss-java-ui` fails it, correctly, on `xdg-desktop-menu` in a machine with no
+desktop. If the newest releases are older than those fixes, run the java-ui release
+workflow by hand first (a manual run always publishes) and let its dispatch drive this one.
 
 One key, held in two places that have to stay in step: the private half in this
 repository's `APT_GPG_PRIVATE_KEY` secret, base64-encoded and without a passphrase so an
