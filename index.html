@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STEPSS APT repository</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --fg: #18181b;
+    --muted: #52525b;
+    --rule: #e4e4e7;
+    --code-bg: #f4f4f5;
+    --accent: #1d4ed8;
+    --warn-bg: #fef9c3;
+    --warn-rule: #ca8a04;
+    --warn-fg: #422006;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #18181b;
+      --fg: #f4f4f5;
+      --muted: #a1a1aa;
+      --rule: #3f3f46;
+      --code-bg: #27272a;
+      --accent: #93c5fd;
+      --warn-bg: #292524;
+      --warn-rule: #ca8a04;
+      --warn-fg: #fef3c7;
+    }
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    max-width: 46rem;
+    margin: 3rem auto;
+    padding: 0 1.25rem 4rem;
+    line-height: 1.65;
+  }
+  h1 { font-size: 1.75rem; margin-bottom: 0.25rem; }
+  h2 { font-size: 1.15rem; margin-top: 2.5rem; border-top: 1px solid var(--rule); padding-top: 1.5rem; }
+  .lede { color: var(--muted); margin-top: 0; }
+  a { color: var(--accent); }
+  pre {
+    background: var(--code-bg);
+    padding: 1rem;
+    overflow-x: auto;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  p code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 3px; font-size: 0.9em; }
+  .notice {
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    border-left: 3px solid var(--warn-rule);
+    padding: 0.9rem 1.1rem;
+    border-radius: 0 6px 6px 0;
+    margin: 1.5rem 0;
+  }
+  .notice p { margin: 0.5rem 0; }
+  .notice p:first-child { margin-top: 0; }
+  .notice p:last-child { margin-bottom: 0; }
+  footer { margin-top: 3rem; border-top: 1px solid var(--rule); padding-top: 1.5rem; color: var(--muted); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+
+<h1>STEPSS APT repository</h1>
+<p class="lede">Debian and Ubuntu packages for STEPSS, the Static and Transient Electric
+Power Systems Simulation platform, published by the
+<a href="https://www.sps-lab.org/">Sustainable Power Systems Laboratory</a> at the Cyprus
+University of Technology.</p>
+
+<p>Set this up once and <code>sudo apt upgrade</code> carries you to every later release.
+It installs the graphical application, the whole simulation toolchain (RAMSES, Helios,
+CODEGEN, DYNGRAPH), its own Java runtime, and gnuplot for plotting.</p>
+
+<div class="notice">
+  <p><strong>STEPSS is not free software as a whole, and installing it here is not the
+  same as accepting its terms.</strong> The two user interfaces are Apache 2.0. The engines
+  are not: <strong>RAMSES</strong> is the property of the University of Li&egrave;ge, is
+  <strong>free for non-commercial use only</strong>, and its free version is
+  <strong>capped at 1000 buses and 2 cores</strong>. <strong>Helios</strong> and
+  <strong>CODEGEN</strong> are under Academic Public Licences.</p>
+  <p>The licence agreement appears the first time you launch STEPSS, which is after this
+  installs it, not before. Read
+  <a href="https://stepss.sps-lab.org/getting-started/license/">the licensing page</a>
+  before you run it.</p>
+  <p><strong>Please do not mirror this repository.</strong> Publishing from the lab's own
+  infrastructure sits inside the licence the University of Li&egrave;ge granted; that
+  licence is non-transferable, and redistribution by a third party is not covered by it.
+  Point people at this page instead of copying the archive.</p>
+</div>
+
+<h2>Install</h2>
+
+<p>Two commands to add the repository, then one to install. The first two want a terminal
+with <code>sudo</code>; copy the block as a whole.</p>
+
+<pre><code>sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL https://apt.sps-lab.org/sps-l-archive-keyring.asc \
+  -o /etc/apt/keyrings/sps-l-archive-keyring.asc
+
+sudo tee /etc/apt/sources.list.d/sps-l.sources &gt;/dev/null &lt;&lt;'EOF'
+Types: deb
+URIs: https://apt.sps-lab.org
+Suites: stable
+Components: non-free
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/sps-l-archive-keyring.asc
+EOF
+
+sudo apt update
+sudo apt install stepss</code></pre>
+
+<p>Then run <code>stepss</code>, or find STEPSS under Science in the applications menu.
+Remove it with <code>sudo apt remove stepss</code>.</p>
+
+<p>This is the deb822 <code>.sources</code> format, the default since Ubuntu 24.04 and
+Debian 13, and understood by apt 2.3.10 and later. <strong>Do not use
+<code>apt-key</code></strong>: it is deprecated, and it would trust this key for every
+repository on your machine rather than only this one.</p>
+
+<h2>What is supported</h2>
+
+<ul>
+  <li><strong>Ubuntu 24.04 and newer</strong>, and Debian releases of the same vintage or
+  later. The package is built on Ubuntu 24.04 and names its dependencies as that release
+  names them, so <strong>Ubuntu 22.04 and Debian 12 cannot install it</strong>; use the
+  <code>.deb</code> or the jar from the
+  <a href="https://github.com/SPS-L/stepss-java-ui/releases">releases page</a> there.</li>
+  <li><strong>x86-64 only.</strong> There is no Linux arm64 build of the engines, so keep
+  <code>Architectures: amd64</code> in the <code>.sources</code> file above. Without that
+  line, apt on an arm64 machine looks for an index that does not exist and reports an error
+  on every <code>apt update</code>.</li>
+  <li><strong>The current release only.</strong> This archive serves one version of STEPSS,
+  the newest, so <code>apt</code> cannot install or hold you at an older one. If you need a
+  specific build, for a result you have to be able to reproduce, download that release's
+  <code>.deb</code> from the
+  <a href="https://github.com/SPS-L/stepss-java-ui/releases">releases page</a> and install
+  it with <code>sudo apt install ./stepss_&lt;version&gt;_amd64.deb</code>. Every release is
+  kept there permanently.</li>
+</ul>
+
+<h2>What gets installed</h2>
+
+<p>Everything lands in <code>/opt/stepss</code>, with <code>/usr/bin/stepss</code> as the
+command and an entry in the desktop menu. The package brings gnuplot with it, which the
+manual <code>.deb</code> download does not, and recommends <code>gfortran</code>,
+<code>make</code> and <code>libopenblas-dev</code>: those are needed only to compile your
+own models with CODEGEN, and declining them leaves the rest of STEPSS working.
+<code>/usr/share/doc/stepss/copyright</code> names each bundled component and the terms it
+travels under.</p>
+
+<h2>This is not an official Ubuntu or Debian repository</h2>
+
+<p>Nothing here has been through Canonical's or Debian's review. It is published by the
+lab that develops STEPSS, which is also why <code>apt install stepss</code> needs the setup
+above rather than working on a machine out of the box.</p>
+
+<footer>
+<p>Source for the packaged application:
+<a href="https://github.com/SPS-L/stepss-java-ui">SPS-L/stepss-java-ui</a>.
+This archive is built by
+<a href="https://github.com/SPS-L/stepss-apt">SPS-L/stepss-apt</a>.
+Documentation: <a href="https://stepss.sps-lab.org/">stepss.sps-lab.org</a>.
+Questions: <a href="mailto:stepss@sps-lab.org">stepss@sps-lab.org</a>.</p>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,7 @@
+# No ask-passphrase. The signing key is imported without one so that an
+# unattended job can sign, and that option is either meaningless or, if the key
+# ever gains a passphrase, a job that hangs waiting for a pinentry no runner
+# will ever show. If signing does start prompting under gpg2's agent, the answer
+# is loopback pinentry, not an interactive option in a workflow.
+verbose
+basedir .

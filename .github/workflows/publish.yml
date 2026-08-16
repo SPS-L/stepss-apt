@@ -1,0 +1,283 @@
+name: Publish the APT archive
+
+# Rebuilds https://apt.sps-lab.org/ from scratch and deploys it to Pages.
+#
+# Stateless on purpose: nothing here is incremental, every run downloads the
+# .deb assets of the last KEEP_RELEASES releases of stepss-java-ui and hands
+# them to reprepro in an empty tree. There is therefore no drift between what
+# git holds and what the site serves, and no .deb ever enters this repository's
+# history - which matters, because the package is 73 MB and growing and GitHub's
+# per-blob push limit is 100 MiB.
+#
+# The custom domain is why the .sources file users copy names apt.sps-lab.org
+# rather than sps-l.github.io. That file is installed by hand once and then
+# never looked at again, so the host name in it is effectively permanent:
+# changing it later stops every existing installation from seeing updates, with
+# no way to tell those users why. A domain the lab controls survives a rename of
+# this repository and survives a move off Pages entirely.
+#
+# No ${{ }} expression is interpolated into the text of a run: script. Values
+# arrive through env: and are read as quoted shell variables, which is the
+# convention across every stepss-* workflow and the reason a hostile release tag
+# cannot reach a job holding a signing key.
+
+on:
+  # From the deb leg of stepss-java-ui's release workflow, which fires it after,
+  # and only after, the .deb is attached to the release.
+  repository_dispatch:
+    types: [stepss-release]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'conf/**'
+      - 'index.html'
+      - 'sps-l-archive-keyring.asc'
+      - '.github/workflows/publish.yml'
+  # Free insurance, and the only self-healing left in the platform. Dispatches
+  # do not retry: a 401 or a dropped event means the archive silently stops
+  # tracking releases, which is exactly the failure that bit stepss-java-ui when
+  # its own daily schedule was replaced by dispatches. Here it costs nothing,
+  # because the run is idempotent - it rebuilds the same site from the same
+  # releases and Pages redeploys it.
+  schedule:
+    - cron: '17 4 * * 1'
+
+concurrency:
+  group: apt-publish
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: SPS-L/stepss-java-ui
+  # More than the archive publishes, deliberately. reprepro keeps exactly one
+  # version per package (see conf/distributions), so only the newest .deb of
+  # these is served. Reaching back three releases means a release whose deb leg
+  # failed, or one cut before installers existed at all, leaves the archive
+  # serving the last good package rather than emptying it.
+  KEEP_RELEASES: '3'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Only what this job does: read this repository, and read another public
+    # one's releases. Pages and OIDC belong to deploy alone.
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install reprepro
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends reprepro
+          reprepro --version
+
+      # Two halves of the same key, checked against each other. The private half
+      # signs the release files; the public half is the file users install into
+      # /etc/apt/keyrings and never touch again. Rotating one without committing
+      # the other breaks apt update for every user with a signature error, and
+      # nothing else in this workflow would notice: reprepro signs happily with
+      # whatever key it has.
+      - name: Import and check the signing key
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APT_GPG_PRIVATE_KEY:-}" ]; then
+            echo "APT_GPG_PRIVATE_KEY is not set on this repository."
+            echo "Nothing can be signed, and an unsigned archive is one apt refuses."
+            echo "See the signing key section of README.md for how to create it."
+            exit 1
+          fi
+          if [ ! -f sps-l-archive-keyring.asc ]; then
+            echo "sps-l-archive-keyring.asc is not committed."
+            echo "It is the file users install into /etc/apt/keyrings, so the archive"
+            echo "cannot be published without it. See README.md."
+            exit 1
+          fi
+          printf '%s' "$APT_GPG_PRIVATE_KEY" | base64 -d | gpg --batch --quiet --import
+          gpg --batch --quiet --import sps-l-archive-keyring.asc
+
+          secret=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
+          public=$(gpg --show-keys --with-colons sps-l-archive-keyring.asc \
+                     | awk -F: '/^fpr:/ {print $10; exit}')
+          echo "secret key: $secret"
+          echo "public key: $public"
+          if [ "$secret" != "$public" ]; then
+            echo "The committed sps-l-archive-keyring.asc is not the public half of"
+            echo "APT_GPG_PRIVATE_KEY. Users install the committed one, so publishing"
+            echo "now would break apt update for every one of them."
+            exit 1
+          fi
+
+          # Expiry is the failure with no recovery path: every user's apt update
+          # starts answering KEYEXPIRED on the same day, and the only fix is to
+          # tell them all to redo the setup. A year's warning is enough to ship a
+          # keyring package first.
+          expiry=$(gpg --list-keys --with-colons --fixed-list-mode "$secret" \
+                     | awk -F: '/^pub:/ {print $7; exit}')
+          if [ -n "$expiry" ] && [ "$expiry" != "0" ]; then
+            now=$(date +%s)
+            left=$(( (expiry - now) / 86400 ))
+            echo "the signing key expires in $left days ($(date -u -d "@$expiry" '+%Y-%m-%d'))"
+            if [ "$left" -le 0 ]; then
+              echo "It has already expired. apt update is failing for every user."
+              exit 1
+            fi
+            if [ "$left" -lt 365 ]; then
+              echo "::warning::The APT signing key expires in $left days. Rotate it before it does."
+            fi
+          else
+            echo "the signing key does not expire"
+          fi
+
+      # github.token, spelled that way rather than secrets.GITHUB_TOKEN: they
+      # are the same value, and keeping one spelling is what lets
+      # `grep -rho 'secrets\.[A-Z_]*'` answer "which of these is a real secret"
+      # correctly. Here the answer should be APT_GPG_PRIVATE_KEY alone.
+      # stepss-java-ui is public, so the built-in token reaches its releases.
+      - name: Collect the .deb from recent releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCHED_TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "${DISPATCHED_TAG:-}" ]; then
+            echo "Woken by $DISPATCHED_TAG."
+          fi
+          mkdir -p incoming
+          tags=$(gh release list --repo "$UPSTREAM" \
+                   --limit "$KEEP_RELEASES" --exclude-drafts \
+                   --json tagName --jq '.[].tagName')
+          for tag in $tags; do
+            # Installers arrived late: v3.74.7 and earlier carry stepss.jar
+            # alone. A release with no .deb is normal and must not stop the run,
+            # and run: is bash -e, so this || is load-bearing rather than
+            # decorative.
+            gh release download "$tag" --repo "$UPSTREAM" \
+              --pattern '*.deb' --dir incoming --clobber \
+              || echo "no .deb in $tag"
+          done
+          ls -lh incoming/
+
+      - name: Build the archive
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          debs=(incoming/*.deb)
+          if [ ${#debs[@]} -eq 0 ]; then
+            echo "None of the last $KEEP_RELEASES releases carries a .deb."
+            exit 1
+          fi
+          # -C non-free rather than letting reprepro guess the component from
+          # the package's Section:. It guesses right today, and the guess is not
+          # something to leave a signed archive resting on.
+          for deb in "${debs[@]}"; do
+            echo "including $deb"
+            reprepro --ignore=wrongdistribution -C non-free includedeb stable "$deb"
+          done
+          reprepro export stable
+          # Expect exactly one line: reprepro publishes one version per package,
+          # and this is what a user can actually install.
+          echo "=== published ==="
+          reprepro list stable
+
+      - name: Assemble the site
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          # dists, pool, the key and the landing page. NOT db/, which is
+          # reprepro's private state and has no business being served.
+          cp -r dists pool site/
+          cp index.html sps-l-archive-keyring.asc site/
+          # Harmless while the domain lives in the Pages configuration rather
+          # than the tree, and the first thing to try if the custom domain ever
+          # appears to reset after a deploy.
+          printf 'apt.sps-lab.org\n' > site/CNAME
+          du -sh site
+          find site -maxdepth 2
+
+      # The last gate before users get it, and the only one that exercises the
+      # archive as apt sees it: the signature verifies against the key the
+      # landing page hands out, the declared Depends: resolve out of Ubuntu's
+      # own archive, and postinst survives a machine with no desktop.
+      #
+      # Not --dry-run. That resolves dependencies and never runs postinst, which
+      # is where the failure that made this package uninstallable on servers
+      # lived.
+      #
+      # The upgrade half cannot come from the archive, because reprepro
+      # publishes one version and there is nothing older in it to start from.
+      # It starts from the previous release's .deb in incoming/ instead, which
+      # is the path every existing user is on: installed at version N, upgrading
+      # to N+1 through apt. It is also the only path nobody ever tests by hand.
+      - name: Install from the archive in a clean container
+        run: |
+          set -euo pipefail
+          # Sorted by version, not by name: 3.74.9 must not come after 3.74.10.
+          mkdir -p previous
+          mapfile -t sorted < <(ls incoming/*.deb | sort -V)
+          if [ "${#sorted[@]}" -gt 1 ]; then
+            cp "${sorted[-2]}" previous/previous.deb
+            echo "upgrade will start from $(basename "${sorted[-2]}")"
+          else
+            echo "only one .deb is available; the upgrade path cannot be tested this run"
+          fi
+
+          docker pull -q ubuntu:24.04
+          docker run --rm \
+            -v "$PWD/site:/srv:ro" \
+            -v "$PWD/previous:/previous:ro" \
+            ubuntu:24.04 bash -euo pipefail -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+
+            if [ -f /previous/previous.deb ]; then
+              echo "=== installing the previous release by hand ==="
+              apt-get install -y -qq /previous/previous.deb
+              dpkg-query -W -f="from: \${Version}\n" stepss
+            fi
+
+            install -d -m 0755 /etc/apt/keyrings
+            cp /srv/sps-l-archive-keyring.asc /etc/apt/keyrings/
+            cat > /etc/apt/sources.list.d/sps-l.sources <<EOF
+          Types: deb
+          URIs: file:///srv
+          Suites: stable
+          Components: non-free
+          Architectures: amd64
+          Signed-By: /etc/apt/keyrings/sps-l-archive-keyring.asc
+          EOF
+            apt-get update -qq
+            apt-cache policy stepss
+
+            echo "=== install or upgrade from the archive ==="
+            apt-get install -y -qq stepss
+            dpkg-query -W -f="to: \${Version}\n" stepss
+
+            test -x /opt/stepss/bin/STEPSS
+            test -x /usr/bin/stepss
+            test -r /usr/share/doc/stepss/copyright
+            command -v gnuplot > /dev/null
+            echo "the archive serves an installable STEPSS."
+          '
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

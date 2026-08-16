@@ -1,0 +1,20 @@
+# Never committed anywhere in the platform: a stray gitlink under
+# .claude/worktrees/ in one component once broke `git clone --recurse-submodules`
+# for the whole umbrella repository.
+/.claude/
+.mcp.json
+
+# reprepro's own state, created beside dists/ and pool/ because conf/options
+# says "basedir .". It is rebuilt from scratch on every run and must never be
+# committed, nor copied into site/.
+db/
+
+# Everything the publish workflow builds. The whole point of deploying from an
+# Actions artifact rather than a gh-pages branch is that no .deb ever enters
+# this repository's history, where the 100 MiB per-blob push limit would apply
+# to a file already at 73 MB and growing.
+incoming/
+dists/
+pool/
+site/
+*.deb

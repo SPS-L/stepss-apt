@@ -1,0 +1,49 @@
+# The archive published at https://apt.sps-lab.org/
+#
+# Components: non-free, not main. "main" is Debian's label for software that
+# meets the Free Software Guidelines, and STEPSS as a whole does not: RAMSES is
+# the property of the University of Liege, free for non-commercial use only and
+# capped at 1000 buses and 2 cores, while Helios and CODEGEN are under Academic
+# Public Licences. Only the two user interfaces are Apache 2.0. The word costs
+# one line here and one line in the .sources file every user copies, which is
+# exactly where it should be visible. See index.html and
+# https://stepss.sps-lab.org/getting-started/license/
+#
+# Architectures: amd64 alone, and deliberately not "amd64 arm64". There is no
+# Linux arm64 payload for any of the four engines: versions.properties in
+# stepss-java-ui pins ramses-linux-x86_64, stepss-helios-linux-x86_64,
+# dyngraph-linux-x86_64 and codegen-linux-x86_64, so an arm64 .deb cannot be
+# produced at all until those four upstreams publish one. Users must keep
+# Architectures: amd64 in their .sources for the same reason: without it, apt on
+# an arm64 machine fetches a binary-arm64/Packages that does not exist and
+# errors on every apt update.
+#
+# Codename with no Suite: reprepro would otherwise want to create dists/stable
+# as a symlink to itself. Users match on "Suites: stable", which resolves
+# against the codename.
+#
+# SignWith: yes rather than a key ID. CI imports exactly one secret key, from
+# APT_GPG_PRIVATE_KEY into a keyring built fresh for that run, so "the default
+# key" is unambiguous and a rotation does not have to edit this file. If a
+# second key ever ends up in that keyring, name the fingerprint here instead.
+#
+# There is no Limit: line, and adding one does nothing. reprepro 5.3.1, which is
+# what Ubuntu 24.04 and Debian 12 ship, rejects that header outright ("Unknown
+# header 'Limit'"), so the archive publishes exactly ONE version per package:
+# the newest of everything included. Including an older .deb afterwards is a
+# no-op - reprepro adds it to the pool and then deletes it again in the same
+# command. A user therefore cannot pin an older build through apt; older builds
+# stay on https://github.com/SPS-L/stepss-java-ui/releases and install by hand.
+# Say so on the landing page rather than letting someone discover it.
+#
+# The workflow still downloads KEEP_RELEASES releases rather than one, because
+# the newest release is not always the one carrying a .deb: its deb leg can
+# fail, as v3.74.8's Windows leg did. Reaching further back means the archive
+# keeps serving the last good package instead of emptying itself.
+Origin: SPS-L
+Label: STEPSS
+Codename: stable
+Architectures: amd64
+Components: non-free
+Description: STEPSS, Static and Transient Electric Power Systems Simulation (SPS-Lab, Cyprus University of Technology)
+SignWith: yes
