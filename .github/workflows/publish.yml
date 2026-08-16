@@ -133,10 +133,11 @@ jobs:
             echo "the signing key does not expire"
           fi
 
-      # github.token, spelled that way rather than secrets.GITHUB_TOKEN: they
-      # are the same value, and keeping one spelling is what lets
+      # github.token, and never the built-in spelled as a secret: the two are
+      # the same value, and keeping one spelling is what lets
       # `grep -rho 'secrets\.[A-Z_]*'` answer "which of these is a real secret"
-      # correctly. Here the answer should be APT_GPG_PRIVATE_KEY alone.
+      # correctly. Here the answer should be APT_GPG_PRIVATE_KEY alone, which is
+      # also why that grep is not written out in full anywhere in this file.
       # stepss-java-ui is public, so the built-in token reaches its releases.
       - name: Collect the .deb from recent releases
         env:
