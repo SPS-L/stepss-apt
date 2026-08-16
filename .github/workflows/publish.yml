@@ -281,6 +281,35 @@ jobs:
             test -x /usr/bin/stepss
             test -r /usr/share/doc/stepss/copyright
             command -v gnuplot > /dev/null
+
+            # The simulation toolchain, which is the whole point of the
+            # package and the one part apt cannot check. jpackage derives
+            # Depends: from the app image, and the engines are not in it: they
+            # are .tar.gz resources inside stepss.jar, extracted at run time.
+            # stepss-java-ui asserts this too, before it uploads, but this
+            # archive serves whichever release it found rather than whichever
+            # one that check ran against, so it verifies what it is actually
+            # handing out.
+            apt-get install -y -qq unzip > /dev/null
+            mkdir -p /tmp/payload && cd /tmp/payload
+            unzip -o -q /opt/stepss/lib/app/stepss.jar "my/stepss/payload/ramses-linux-*.tar.gz"
+            tar xzf my/stepss/payload/ramses-linux-*.tar.gz
+            ldd ./ramses
+            if ldd ./ramses | grep -q "not found"; then
+              echo "RAMSES has unresolved libraries. The served package declares too few."
+              exit 1
+            fi
+            # ldd resolves sonames without loading the program, so it is not
+            # proof on its own. No data file is given, so ramses prints its
+            # banner and exits complaining about that, which is far enough.
+            ./ramses < /dev/null > ramses.log 2>&1 || true
+            if ! grep -q "Version:" ramses.log; then
+              echo "ramses did not start. Its output was:"
+              cat ramses.log
+              exit 1
+            fi
+            echo "ramses starts and resolves every library it needs."
+
             echo "the archive serves an installable STEPSS."
           '
 
