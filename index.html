@@ -120,6 +120,21 @@ sudo apt install stepss</code></pre>
 <p>Then run <code>stepss</code>, or find STEPSS under Science in the applications menu.
 Remove it with <code>sudo apt remove stepss</code>.</p>
 
+<p>If <code>apt update</code> answers
+<code>NO_PUBKEY 3600A756077AD061</code>, that is apt naming the key it wanted and could not
+find, which means one of three things: the keyring file is not there, because the download
+failed and <code>curl</code> correctly writes nothing when it does; the <code>Signed-By</code>
+line is missing from the <code>.sources</code> file; or the file holds some other key. All
+three look identical from apt. Check which with:</p>
+
+<pre><code>gpg --show-keys /etc/apt/keyrings/sps-l-archive-keyring.asc</code></pre>
+
+<p>It should print <code>125ABE6917ED2F2965D6545B3600A756077AD061</code>, for
+<code>SPS-L Packaging &lt;stepss@sps-lab.org&gt;</code>. If it reports no such file, run the
+<code>curl</code> command again. A different complaint mentioning
+<code>add_keyblock_resource</code> means the file exists but is empty, and has the same
+remedy.</p>
+
 <p>This is the deb822 <code>.sources</code> format, the default since Ubuntu 24.04 and
 Debian 13, and understood by apt 2.3.10 and later. <strong>Do not use
 <code>apt-key</code></strong>: it is deprecated, and it would trust this key for every

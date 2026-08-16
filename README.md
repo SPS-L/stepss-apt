@@ -47,12 +47,45 @@ Two more consequences worth knowing:
 - **A dropped dispatch is not fatal.** Dispatches do not retry, and a lost one would
   otherwise mean the archive silently stops tracking releases. The weekly `schedule:`
   is there to pick that up; it costs nothing, because the run is idempotent.
+- **The container step upgrades from a release that may not configure, on purpose.** It
+  installs the previous release by hand to have something to upgrade from, and releases up
+  to v3.74.11 leave `install ok half-configured` on a machine with no desktop: their
+  `postinst` ran `xdg-desktop-menu` under `set -e`. Released history cannot be changed, and
+  that is the state real users on servers are in, so the failure is tolerated and the
+  assertion is on the end state instead. `install ok installed`, not a version number: a
+  package whose `postinst` failed still reports its version. Do not tighten the first half
+  back up; the upgrade repairing a broken predecessor is the thing being tested.
+
+What the archive supports: **Ubuntu 24.04 and newer, or a Debian of the same vintage,
+x86-64 only.** The `.deb` takes its dependency names from the release it is built on, and
+no Linux arm64 build of the engines exists. `getting-started/installation` in stepss-docs
+and the landing page both say so; keep the three in step.
 
 ## The signing key
 
-**This is the one thing that is not in this repository yet.** Until
-`sps-l-archive-keyring.asc` is committed and `APT_GPG_PRIVATE_KEY` is set, the workflow
-stops at its first step and says so. Create the key on a machine you trust, not in CI:
+| | |
+|---|---|
+| Fingerprint | `125ABE6917ED2F2965D6545B3600A756077AD061` |
+| User ID | `SPS-L Packaging <stepss@sps-lab.org>` |
+| Type | RSA-4096, sign and certify |
+| **Expires** | **2031-08-15** |
+
+One key, held in two places that have to stay in step: the private half in this
+repository's `APT_GPG_PRIVATE_KEY` secret, base64-encoded and without a passphrase so an
+unattended job can sign; the public half committed as `sps-l-archive-keyring.asc`, because
+that is the file users install and never touch again. The publish workflow refuses to run
+when the two fingerprints disagree, and warns a year before the key expires.
+
+The private half is not in this repository and must never be. It belongs offline, and
+losing it means re-keying: every user then has to redo the setup by hand, because a key
+already installed in `/etc/apt/keyrings` cannot be replaced by anything the archive serves.
+The eventual answer is a small `sps-l-archive-keyring` package in this same archive that
+`stepss` depends on, so a future key arrives through `apt upgrade` before the current one
+expires. That is worth doing well before 2031.
+
+**Rotating the key means changing the secret and committing the new `.asc` in the same
+pass.** A push touching `sps-l-archive-keyring.asc` triggers a rebuild on its own. To
+generate a replacement, on a machine you trust and never in CI:
 
 ```sh
 # A dedicated key. Do not reuse a personal or commit-signing one. Created
@@ -63,38 +96,15 @@ gpg --batch --pinentry-mode loopback --passphrase '' \
 
 KEYID=$(gpg --list-secret-keys --with-colons "stepss@sps-lab.org" \
           | awk -F: '/^fpr:/ {print $10; exit}')
-echo "$KEYID"   # check this is the new key and not one you already had
+echo "$KEYID"   # check this is the new key and not the one already in use
 
 gpg --armor --export "$KEYID" > sps-l-archive-keyring.asc            # commit this
 gpg --armor --export-secret-keys "$KEYID" | base64 -w0 > secret.b64  # the secret
+gh secret set APT_GPG_PRIVATE_KEY --repo SPS-L/stepss-apt < secret.b64
 ```
 
-Then `gh secret set APT_GPG_PRIVATE_KEY --repo SPS-L/stepss-apt < secret.b64`, commit
-`sps-l-archive-keyring.asc`, and **back `secret.b64` up offline** before deleting it. Note
-the expiry date somewhere that will be read in four and a half years; the workflow starts
-warning a year out, but only if it is still running by then.
-
-Committing the `.asc` triggers a publish run on its own, so the archive comes up as soon as
-both halves are in place. That run still needs a release carrying an installable `.deb`:
-its container step installs the package for real, so a release predating the packaging
-fixes in `stepss-java-ui` fails it, correctly, on `xdg-desktop-menu` in a machine with no
-desktop. If the newest releases are older than those fixes, run the java-ui release
-workflow by hand first (a manual run always publishes) and let its dispatch drive this one.
-
-One key, held in two places that have to stay in step: the private half in this
-repository's `APT_GPG_PRIVATE_KEY` secret, base64-encoded and without a passphrase so an
-unattended job can sign; the public half committed as `sps-l-archive-keyring.asc`, because
-that is the file users install and never touch again. The workflow refuses to publish if
-the two do not match, and warns a year before the key expires.
-
-The private half must be backed up offline. Losing it means re-keying, and re-keying means
-every user has to redo the setup by hand, since a key already installed cannot be replaced
-by anything the archive serves. The eventual answer to that is a small
-`sps-l-archive-keyring` package in this same archive that `stepss` depends on, so a future
-key arrives through `apt upgrade` before the current one expires.
-
-Rotating the key means changing the secret and committing the new `.asc` **in the same
-pass**. A push that touches `sps-l-archive-keyring.asc` triggers a rebuild on its own.
+Back `secret.b64` up offline, then delete it. It is the signing key in plain text: do not
+leave it in a git working tree, where one `git add -A` publishes it.
 
 ## Licensing
 
