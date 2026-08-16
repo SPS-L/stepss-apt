@@ -237,8 +237,15 @@ jobs:
 
             if [ -f /previous/previous.deb ]; then
               echo "=== installing the previous release by hand ==="
-              apt-get install -y -qq /previous/previous.deb
-              dpkg-query -W -f="from: \${Version}\n" stepss
+              # Not fatal if it will not configure. The previous release is
+              # released history and cannot be changed, and releases up to and
+              # including v3.74.11 leave "install ok half-configured" on a
+              # machine with no desktop: their postinst runs xdg-desktop-menu
+              # under set -e. That is the state a real user on a server is in,
+              # so it is the right state to upgrade FROM, not a reason to stop.
+              apt-get install -y -qq /previous/previous.deb \
+                || echo "the previous release did not configure here; the upgrade below has to repair it"
+              dpkg-query -W -f="from: \${Version} (\${Status})\n" stepss
             fi
 
             install -d -m 0755 /etc/apt/keyrings
@@ -256,7 +263,19 @@ jobs:
 
             echo "=== install or upgrade from the archive ==="
             apt-get install -y -qq stepss
-            dpkg-query -W -f="to: \${Version}\n" stepss
+            dpkg-query -W -f="to: \${Version} (\${Status})\n" stepss
+
+            # "install ok installed", not merely a version number: a package
+            # whose postinst failed still reports its version, and dpkg leaves
+            # it half-configured, which is precisely what the release before
+            # this one does on a machine with no desktop. Asserting the status
+            # is what proves the upgrade repaired it rather than inheriting it.
+            status=$(dpkg-query -W -f="\${Status}" stepss)
+            if [ "$status" != "install ok installed" ]; then
+              echo "stepss is \"$status\", not \"install ok installed\"."
+              echo "The package the archive serves does not configure on a machine with no desktop."
+              exit 1
+            fi
 
             test -x /opt/stepss/bin/STEPSS
             test -x /usr/bin/stepss
