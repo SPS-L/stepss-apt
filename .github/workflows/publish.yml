@@ -59,6 +59,17 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # A stalled Ubuntu mirror once held `apt-get install reprepro` for three and
+    # a half hours, which is the shape every hang in this job takes: no output,
+    # no failure, and GitHub's six-hour default before anything says so. It is
+    # worse than one lost run. The concurrency group above is
+    # `cancel-in-progress: false`, so the weekly schedule that exists precisely
+    # to self-heal a missed dispatch queues behind the stuck run instead of
+    # replacing it, and the archive goes on serving the previous version while
+    # the release page advertises a new one. Successful runs take between one
+    # and a half and three and a half minutes, so fifteen absorbs a slow mirror
+    # or a larger .deb and still fails while someone is looking.
+    timeout-minutes: 15
     # Only what this job does: read this repository, and read another public
     # one's releases. Pages and OIDC belong to deploy alone.
     permissions:
@@ -321,6 +332,9 @@ jobs:
   deploy:
     needs: publish
     runs-on: ubuntu-latest
+    # Seconds in practice. Bounded for the same reason, so neither half of this
+    # workflow can inherit the six-hour default.
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
