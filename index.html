@@ -77,7 +77,8 @@ University of Technology.</p>
 
 <p>Set this up once and <code>sudo apt upgrade</code> carries you to every later release.
 It installs the graphical application, the whole simulation toolchain (RAMSES, Helios,
-CODEGEN, DYNGRAPH), its own Java runtime, and gnuplot for plotting.</p>
+CODEGEN, DYNGRAPH) and its own Java runtime. Plotting needs nothing extra:
+STEPSS draws its own curves.</p>
 
 <div class="notice">
   <p><strong>STEPSS is not free software as a whole, and installing it here is not the
@@ -164,8 +165,7 @@ repository on your machine rather than only this one.</p>
 <h2>What gets installed</h2>
 
 <p>Everything lands in <code>/opt/stepss</code>, with <code>/usr/bin/stepss</code> as the
-command and an entry in the desktop menu. The package brings gnuplot with it, which the
-manual <code>.deb</code> download does not, and recommends <code>gfortran</code>,
+command and an entry in the desktop menu. The package recommends <code>gfortran</code>,
 <code>make</code> and <code>libopenblas-dev</code>: those are needed only to compile your
 own models with CODEGEN, and declining them leaves the rest of STEPSS working.
 <code>/usr/share/doc/stepss/copyright</code> names each bundled component and the terms it

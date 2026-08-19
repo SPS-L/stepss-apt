@@ -291,7 +291,6 @@ jobs:
             test -x /opt/stepss/bin/STEPSS
             test -x /usr/bin/stepss
             test -r /usr/share/doc/stepss/copyright
-            command -v gnuplot > /dev/null
 
             # The simulation toolchain, which is the whole point of the
             # package and the one part apt cannot check. jpackage derives
