@@ -228,9 +228,13 @@ jobs:
       - name: Install from the archive in a clean container
         run: |
           set -euo pipefail
-          # Sorted by version, not by name: 3.74.9 must not come after 3.74.10.
+          # Sorted by the package version, not by file name: 3.74.9 must not
+          # come after 3.74.10, and sort -V on the names puts stepss_3.85_amd64.deb
+          # after stepss_3.85.2_amd64.deb, since it compares "_" with ".".
           mkdir -p previous
-          mapfile -t sorted < <(ls incoming/*.deb | sort -V)
+          mapfile -t sorted < <(for f in incoming/*.deb; do
+                                  printf '%s\t%s\n' "$(dpkg-deb -f "$f" Version)" "$f"
+                                done | sort -t $'\t' -k1,1V | cut -f2)
           if [ "${#sorted[@]}" -gt 1 ]; then
             cp "${sorted[-2]}" previous/previous.deb
             echo "upgrade will start from $(basename "${sorted[-2]}")"
