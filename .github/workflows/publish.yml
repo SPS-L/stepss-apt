@@ -34,10 +34,9 @@ on:
       - 'index.html'
       - 'sps-l-archive-keyring.asc'
       - '.github/workflows/publish.yml'
-  # Free insurance, and the only self-healing left in the platform. Dispatches
+  # Free insurance, and the only self-healing in the platform. Dispatches
   # do not retry: a 401 or a dropped event means the archive silently stops
-  # tracking releases, which is exactly the failure that bit stepss-java-ui when
-  # its own daily schedule was replaced by dispatches. Here it costs nothing,
+  # tracking releases. Here it costs nothing,
   # because the run is idempotent - it rebuilds the same site from the same
   # releases and Pages redeploys it.
   schedule:
@@ -164,8 +163,8 @@ jobs:
                    --limit "$KEEP_RELEASES" --exclude-drafts \
                    --json tagName --jq '.[].tagName')
           for tag in $tags; do
-            # Installers arrived late: v3.74.7 and earlier carry stepss.jar
-            # alone. A release with no .deb is normal and must not stop the run,
+            # Releases up to v3.74.7 carry stepss.jar alone. A release with
+            # no .deb is normal and must not stop the run,
             # and run: is bash -e, so this || is load-bearing rather than
             # decorative.
             gh release download "$tag" --repo "$UPSTREAM" \
